@@ -50,6 +50,12 @@ on:
       GH_TOKEN:
         description: A token that can read the project's private submodules and other private repositories; also in the environment of `just ci-setup`
         required: false
+      E2G_RELEASE_APP_ID:
+        description: The release app's ID; with its key, and no GH_TOKEN, each job reads the project's private git dependencies with a read-only token of the app
+        required: false
+      E2G_RELEASE_APP_PRIVATE_KEY:
+        description: The release app's private key (see E2G_RELEASE_APP_ID)
+        required: false
 
 # Every job runs `uv` under UV_LOCKED=1, which refuses a uv.lock whose quarantine exceptions
 # ([options.exclude-newer-package]) are not also in uv's configuration. Each job fetches this repository at the
@@ -57,10 +63,17 @@ on:
 # caller's) and runs its python-setup action, which lets uv accept the lock's own exceptions and fails the job when
 # one of them is not in quarantine-exceptions.toml, read from main whatever version of this workflow runs. See
 # README.md, "Quarantine exceptions".
+#
+# uv fetches a git dependency with git, and a private one needs a token that can read it: GH_TOKEN when the caller
+# passes one, else a read-only token of the organisation's release app, made in each job when the caller passes the
+# app's secrets (`secrets: inherit` from a private repository: a public one sees no organisation secret). The
+# python-setup action gives git the token for the rest of the job. See README.md, "Private git dependencies".
 
 jobs:
   ci:
     runs-on: ubuntu-latest
+    env:
+      READ_APP: ${{ secrets.GH_TOKEN == '' && secrets.E2G_RELEASE_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,7 +85,18 @@ jobs:
           repository: eye2Gene/e2g-workflows
           ref: ${{ job.workflow_sha }}
           path: .e2g-workflows
+      - name: Make a read-only token of the release app, for the private git dependencies
+        id: app-token
+        if: env.READ_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.E2G_RELEASE_APP_ID }}  # the app ID works here too
+          private-key: ${{ secrets.E2G_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}  # every repository the app is installed on, not only this one
+          permission-contents: read
       - uses: ./.e2g-workflows/.github/actions/python-setup
+        with:
+          git-token: ${{ secrets.GH_TOKEN || steps.app-token.outputs.token }}
       # Keep only .github, where the action's manifest is: the runner reads it again for the post-job steps (setup-uv's
       # cache); the rest (scripts, the list, docs) would be linted and tested as part of the project
       - name: Drop the e2g-workflows checkout, but the action's manifest
@@ -81,6 +105,8 @@ jobs:
 
   license-check:
     runs-on: ubuntu-latest
+    env:
+      READ_APP: ${{ secrets.GH_TOKEN == '' && secrets.E2G_RELEASE_APP_PRIVATE_KEY != '' }}
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -93,7 +119,18 @@ jobs:
           repository: eye2Gene/e2g-workflows
           ref: ${{ job.workflow_sha }}
           path: .e2g-workflows
+      - name: Make a read-only token of the release app, for the private git dependencies
+        id: app-token
+        if: env.READ_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.E2G_RELEASE_APP_ID }}  # the app ID works here too
+          private-key: ${{ secrets.E2G_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}  # every repository the app is installed on, not only this one
+          permission-contents: read
       - uses: ./.e2g-workflows/.github/actions/python-setup
+        with:
+          git-token: ${{ secrets.GH_TOKEN || steps.app-token.outputs.token }}
       # Keep only .github, where the action's manifest is: the runner reads it again for the post-job steps (setup-uv's
       # cache); the rest (scripts, the list, docs) would be linted and tested as part of the project
       - name: Drop the e2g-workflows checkout, but the action's manifest
@@ -105,6 +142,8 @@ jobs:
     strategy:
       matrix:
         python-version: ${{ fromJson(inputs.python-versions) }}
+    env:
+      READ_APP: ${{ secrets.GH_TOKEN == '' && secrets.E2G_RELEASE_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -132,8 +171,18 @@ jobs:
           repository: eye2Gene/e2g-workflows
           ref: ${{ job.workflow_sha }}
           path: .e2g-workflows
+      - name: Make a read-only token of the release app, for the private git dependencies
+        id: app-token
+        if: env.READ_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.E2G_RELEASE_APP_ID }}  # the app ID works here too
+          private-key: ${{ secrets.E2G_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}  # every repository the app is installed on, not only this one
+          permission-contents: read
       - uses: ./.e2g-workflows/.github/actions/python-setup
         with:
+          git-token: ${{ secrets.GH_TOKEN || steps.app-token.outputs.token }}
           python-version: ${{ matrix.python-version }}
       # Keep only .github, where the action's manifest is: the runner reads it again for the post-job steps (setup-uv's
       # cache); the rest (scripts, the list, docs) would be linted and tested as part of the project
@@ -174,6 +223,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    env:
+      READ_APP: ${{ secrets.GH_TOKEN == '' && secrets.E2G_RELEASE_APP_PRIVATE_KEY != '' }}
     needs: [ci, test]
     steps:
       - uses: actions/checkout@v7
@@ -186,8 +237,18 @@ jobs:
           repository: eye2Gene/e2g-workflows
           ref: ${{ job.workflow_sha }}
           path: .e2g-workflows
+      - name: Make a read-only token of the release app, for the private git dependencies
+        id: app-token
+        if: env.READ_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.E2G_RELEASE_APP_ID }}  # the app ID works here too
+          private-key: ${{ secrets.E2G_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}  # every repository the app is installed on, not only this one
+          permission-contents: read
       - uses: ./.e2g-workflows/.github/actions/python-setup
         with:
+          git-token: ${{ secrets.GH_TOKEN || steps.app-token.outputs.token }}
           sync: "false"  # `uv run just build` installs what it needs
       # Keep only .github, where the action's manifest is: the runner reads it again for the post-job steps (setup-uv's
       # cache); the rest (scripts, the list, docs) would be linted and tested as part of the project
