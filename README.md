@@ -43,7 +43,7 @@ A complete CI pipeline for Python projects using [uv](https://docs.astral.sh/uv/
 uv fetches a git dependency (`name @ git+https://github.com/...`) with git, outside the project's checkout, where the checkout's token does not apply: a private repository then fails the job with `fatal: could not read Username for 'https://github.com'`. So each job gives git a token for the rest of the job, through the `git-token` input of the python-setup action, the first of:
 
 1. `GH_TOKEN`, when the caller passes it;
-2. a token of the release app that can only read (`permission-contents: read`), on every repository the app is installed on, made in each job when the caller passes the app's secrets. It expires with the job.
+2. a token of the release app that can only read (`permission-contents: read`), on every repository the app is installed on, made in each job when the caller passes the app's secrets. It lasts an hour at most, and is revoked when the job ends: uv fetches the dependencies at the start of the job, so only a fetch more than an hour in would fail.
 
 A private project with a private git dependency needs nothing but `secrets: inherit` in its `ci.yml` and `release.yml`. A public repository sees no organisation secret, so it cannot use one. A job a project writes itself does the same as the jobs here: the "Make a read-only token of the release app" step, then `git-token` on the python-setup action.
 
