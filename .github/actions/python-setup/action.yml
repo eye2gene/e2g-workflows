@@ -66,6 +66,8 @@ runs:
     # apply: a private one asks for a login, and a job has no terminal to answer it ("could not read Username").
     # git's credential store answers it with the token instead, for every git command of the job (`uv sync`, every
     # `uv run`); a public repository never asks. The file is in the runner's temporary folder, emptied with the job.
+    # uv also checks out the dependency's submodules, and one registered with an SSH URL (git@github.com:...) fails
+    # on a runner, which has no SSH key: git fetches GitHub's SSH URLs over HTTPS, with the token, instead.
     - name: Let git log in to GitHub with the token
       if: inputs.git-token != ''
       shell: bash
@@ -75,6 +77,8 @@ runs:
         umask 077
         printf 'https://x-access-token:%s@github.com\n' "$GIT_TOKEN" > "$RUNNER_TEMP/git-credentials"
         git config --global credential.https://github.com.helper "store --file=$RUNNER_TEMP/git-credentials"
+        git config --global url.https://github.com/.insteadOf git@github.com:
+        git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
 
     - name: uv sync
       if: inputs.sync == 'true'
