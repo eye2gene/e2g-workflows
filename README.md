@@ -35,7 +35,17 @@ A complete CI pipeline for Python projects using [uv](https://docs.astral.sh/uv/
 
 | Secret | Description |
 | --- | --- |
-| `GH_TOKEN` | Optional. A token that can read the project's private submodules (the checkout uses it instead of `github.token`) and other private repositories; also in the environment of `just ci-setup`, e.g. for `gh release download`. Pass it with `secrets: inherit` or `secrets: { GH_TOKEN: ${{ secrets.GH_TOKEN }} }`. |
+| `GH_TOKEN` | Optional. A token that can read the project's private submodules (the checkout uses it instead of `github.token`) and other private repositories; also in the environment of `just ci-setup`, e.g. for `gh release download`, and git's token for the private git dependencies (below). Pass it with `secrets: inherit` or `secrets: { GH_TOKEN: ${{ secrets.GH_TOKEN }} }`. |
+| `E2G_RELEASE_APP_ID`, `E2G_RELEASE_APP_PRIVATE_KEY` | Optional. The organisation's release app: without `GH_TOKEN`, each job makes a read-only token of the app for the private git dependencies (below). `secrets: inherit` passes them from a private repository of the organisation. |
+
+**Private git dependencies:**
+
+uv fetches a git dependency (`name @ git+https://github.com/...`) with git, outside the project's checkout, where the checkout's token does not apply: a private repository then fails the job with `fatal: could not read Username for 'https://github.com'`. So each job gives git a token for the rest of the job, through the `git-token` input of the python-setup action, the first of:
+
+1. `GH_TOKEN`, when the caller passes it;
+2. a token of the release app that can only read (`permission-contents: read`), on every repository the app is installed on, made in each job when the caller passes the app's secrets. It lasts an hour at most, and is revoked when the job ends: uv fetches the dependencies at the start of the job, so only a fetch more than an hour in would fail.
+
+A private project with a private git dependency needs nothing but `secrets: inherit` in its `ci.yml` and `release.yml`. A public repository sees no organisation secret, so it cannot use one. A job a project writes itself does the same as the jobs here: the "Make a read-only token of the release app" step, then `git-token` on the python-setup action.
 
 **Requirements for calling repos:**
 
@@ -104,7 +114,7 @@ The workflow is the base every project inherits, in the sense of a GitLab `inclu
          - uses: actions/checkout@v7
          - uses: eye2Gene/e2g-workflows/.github/actions/python-setup@v1
            with:
-             sync-args: --all-extras   # optional; `python-version` and `sync: "false"` too
+             sync-args: --all-extras   # optional; `python-version`, `sync: "false"` and `git-token` too
          - run: uv run just my-check
    ```
 
@@ -185,4 +195,4 @@ A change that makes an existing caller fail or behave differently is breaking: r
 
 ## Access
 
-This is a **public** repository. The workflows themselves contain no secrets — authentication tokens are passed in from the calling repo at runtime: its `secrets.GITHUB_TOKEN`, and the organisation's `GH_TOKEN` when the caller passes it.
+This is a **public** repository. The workflows themselves contain no secrets — authentication tokens are passed in from the calling repo at runtime: its `secrets.GITHUB_TOKEN`, the organisation's `GH_TOKEN` when the caller passes it, and the release app's secrets, from which each job makes a read-only token for the private git dependencies.
